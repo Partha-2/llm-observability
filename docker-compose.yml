@@ -1,0 +1,42 @@
+version: '3.9'
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: llm_observability
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: secret
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./ingestion-api/src/db/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d llm_observability"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  ingestion-api:
+    build: ./ingestion-api
+    environment:
+      DATABASE_URL: postgresql://admin:secret@postgres:5432/llm_observability
+      PORT: 3001
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    environment:
+      VITE_INGESTION_URL: http://localhost:3001
+      VITE_GROQ_API_KEY: ${GROQ_API_KEY}
+    ports:
+      - "5173:5173"
+    depends_on:
+      - ingestion-api
+
+volumes:
+  postgres_data:
